@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="الزعيم">
+  <circle cx="100" cy="100" r="94" fill="#0B1B33"/>
+  <circle cx="100" cy="100" r="86" fill="none" stroke="#C9A227" stroke-width="3"/>
+  <path d="M100 34l12 34 36 1-29 22 11 35-30-20-30 20 11-35-29-22 36-1z" fill="#C9A227" opacity="0.22"/>
+  <text x="100" y="118" text-anchor="middle" font-family="Cairo, Tahoma, Arial" font-size="54" font-weight="700" fill="#C9A227">الزعيم</text>
+  <text x="100" y="150" text-anchor="middle" font-family="Cairo, Tahoma, Arial" font-size="15" fill="#C3D0E0">تعليم سواقة</text>
+</svg>

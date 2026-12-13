@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>لوحة الإدارة — الزعيم</title>
+<meta name="robots" content="noindex" />
+<link rel="icon" href="/img/logo.svg" />
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="/">
+      <img src="/img/logo.svg" alt="الزعيم" onerror="this.style.display='none'" />
+      <span><span class="wordmark">الزعيم</span><small>لوحة الإدارة</small></span>
+    </a>
+    <nav class="main">
+      <a href="/">الموقع</a>
+      <a href="#" id="logout">خروج</a>
+    </nav>
+  </div>
+</header>
+
+<main class="page">
+  <div class="wrap">
+    <div class="page-head">
+      <h1>لوحة الإدارة</h1>
+      <span class="spacer"></span>
+      <button class="btn btn-ghost btn-sm" id="refresh">تحديث</button>
+    </div>
+    <div id="alert" class="alert"></div>
+
+    <div class="stats" id="stats"></div>
+
+    <h2 style="font-size:20px;margin:26px 0 12px">الحجوزات</h2>
+    <div id="bookings"><p class="muted">بيتم التحميل…</p></div>
+
+    <h2 style="font-size:20px;margin:30px 0 12px">أسعار الباقات</h2>
+    <p class="small muted" style="margin:-6px 0 12px">سيب الخانة فاضية لو السعر مش متحدد — الموقع هيقول «السعر من الإدارة».</p>
+    <div id="packages"></div>
+
+    <h2 style="font-size:20px;margin:30px 0 12px">سجل الإشعارات</h2>
+    <div id="notifications"></div>
+  </div>
+</main>
+
+<script src="/js/app.js"></script>
+<script>
+(async function () {
+  const user = await EZ.me();
+  if (!user) {
+    location.href = '/login?next=/admin';
+    return;
+  }
+  if (user.role !== 'admin') {
+    document.getElementById('alert').className = 'alert show err';
+    document.getElementById('alert').textContent = 'الصفحة دي للإدارة بس.';
+    document.querySelectorAll('.stats, #bookings, #packages, #notifications').forEach((n) => (n.innerHTML = ''));
+    return;
+  }
+  document.getElementById('logout').addEventListener('click', async (e) => {
+    e.preventDefault();
+    await EZ.api('/api/logout', { method: 'POST' });
+    location.href = '/';
+  });
+
+  const STATUS = [
+    ['pending', 'قيد التأكيد'],
+    ['confirmed', 'متأكد'],
+    ['done', 'تم'],
+    ['cancelled', 'ملغي'],
+  ];
+
+  async function loadStats() {
+    const d = await EZ.api('/api/admin/stats');
+    const s = d.stats;
+    document.getElementById('stats').innerHTML =
+      '<div class="stat"><b>' + s.pending + '</b><span>حجوزات قيد التأكيد</span></div>' +
+      '<div class="stat"><b>' + s.bookings + '</b><span>إجمالي الحجوزات</span></div>' +
+      '<div class="stat"><b>' + s.users + '</b><span>حسابات مسجلة</span></div>' +
+      '<div class="stat"><b>' + s.notifications + '</b><span>إشعارات مبعوتة</span></div>';
+  }
+
+  async function loadBookings() {
+    const d = await EZ.api('/api/admin/bookings');
+    const box = document.getElementById('bookings');
+    if (!d.bookings.length) {
+      box.innerHTML = '<div class="card"><p style="margin:0">مفيش حجوزات لسه.</p></div>';
+      return;
+    }
+    const rows = d.bookings
+      .map((b) => {
+        const opts = STATUS.map(
+          (s) => '<option value="' + s[0] + '"' + (s[0] === b.status ? ' selected' : '') + '>' + s[1] + '</option>'
+        ).join('');
+        return (
+          '<tr>' +
+          '<td>' + EZ.dayLabel(b.day) + '<br><span class="muted small">' + EZ.timeLabel(b.slot) + '</span></td>' +
+          '<td>' + b.name + '<br><span class="muted small">' + b.phone + '</span></td>' +
+          '<td>' + (b.package_name || b.package_code) + '</td>' +
+          '<td>' + (b.notes ? b.notes : '—') + '</td>' +
+          '<td><select data-status="' + b.id + '" style="padding:6px 8px">' + opts + '</select></td>' +
+          '</tr>'
+        );
+      })
+      .join('');
+    box.innerHTML =
+      '<div class="table-wrap"><table><thead><tr><th>الميعاد</th><th>الطالب</th><th>الباقة</th><th>ملاحظات</th><th>الحالة</th></tr></thead><tbody>' +
+      rows +
+      '</tbody></table></div>';
+    box.querySelectorAll('[data-status]').forEach((sel) => {
+      sel.addEventListener('change', async () => {
+        try {
+          await EZ.api('/api/admin/bookings/' + sel.dataset.status + '/status', {
+            method: 'POST',
+            body: { status: sel.value },
+          });
+          await loadStats();
+        } catch (e) {
+          EZ.showAlert('alert', e.message);
+        }
+      });
+    });
+  }
+
+  async function loadPackages() {
+    const d = await EZ.api('/api/admin/packages');
+    document.getElementById('packages').innerHTML = d.packages
+      .map(
+        (p) =>
+          '<div class="field" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">' +
+          '<span style="min-width:220px;font-weight:700">' + p.name + '</span>' +
+          '<input type="number" min="0" step="10" value="' + (p.price_egp === null ? '' : p.price_egp) + '" data-price="' + p.code + '" placeholder="السعر بالجنيه" style="max-width:180px" />' +
+          '<button class="btn btn-ghost btn-sm" data-save="' + p.code + '">حفظ</button>' +
+          '</div>'
+      )
+      .join('');
+    document.querySelectorAll('[data-save]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const input = document.querySelector('[data-price="' + btn.dataset.save + '"]');
+        try {
+          await EZ.api('/api/admin/packages/' + btn.dataset.save, { method: 'POST', body: { price: input.value } });
+          EZ.showAlert('alert', 'السعر اتحفظ', 'ok');
+          setTimeout(() => EZ.hideAlert('alert'), 2500);
+        } catch (e) {
+          EZ.showAlert('alert', e.message);
+        }
+      });
+    });
+  }
+
+  async function loadNotifications() {
+    const d = await EZ.api('/api/admin/notifications');
+    const box = document.getElementById('notifications');
+    if (!d.notifications.length) {
+      box.innerHTML = '<div class="card"><p style="margin:0">مفيش إشعارات لسه.</p></div>';
+      return;
+    }
+    const rows = d.notifications
+      .map(
+        (n) =>
+          '<tr><td>' + new Date(n.created_at).toLocaleString('ar-EG') + '</td><td>' + n.kind + '</td><td>' + (n.to_email || '—') +
+          '</td><td><span class="badge ' + (n.status === 'sent' ? 'confirmed' : 'cancelled') + '">' + n.status + '</span></td>' +
+          '<td class="muted small">' + (n.error || '') + '</td></tr>'
+      )
+      .join('');
+    box.innerHTML =
+      '<div class="table-wrap"><table><thead><tr><th>الوقت</th><th>النوع</th><th>لـ</th><th>الحالة</th><th>خطأ</th></tr></thead><tbody>' +
+      rows +
+      '</tbody></table></div>';
+  }
+
+  async function loadAll() {
+    try {
+      await Promise.all([loadStats(), loadBookings(), loadPackages(), loadNotifications()]);
+    } catch (e) {
+      EZ.showAlert('alert', e.message);
+    }
+  }
+  document.getElementById('refresh').addEventListener('click', loadAll);
+  await loadAll();
+})();
+</script>
+</body>
+</html>

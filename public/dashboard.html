@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>حسابي — الزعيم</title>
+<link rel="icon" href="/img/logo.svg" />
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="/">
+      <img src="/img/logo.svg" alt="الزعيم" onerror="this.style.display='none'" />
+      <span><span class="wordmark">الزعيم</span><small>مدرسة تعليم سواقة</small></span>
+    </a>
+    <nav class="main">
+      <a href="/book" class="cta">احجز حصة</a>
+      <a href="#" id="logout">خروج</a>
+    </nav>
+  </div>
+</header>
+
+<main class="page">
+  <div class="wrap">
+    <div class="page-head">
+      <h1 id="hello">حسابي</h1>
+      <span class="spacer"></span>
+      <a class="btn btn-primary" href="/book">حجز جديد</a>
+    </div>
+    <div id="alert" class="alert"></div>
+    <div id="content">
+      <p class="muted">بيتم التحميل…</p>
+    </div>
+  </div>
+</main>
+
+<script src="/js/app.js"></script>
+<script>
+(async function () {
+  const user = await EZ.me();
+  if (!user) {
+    location.href = '/login?next=/dashboard';
+    return;
+  }
+  document.getElementById('hello').textContent = 'أهلاً ' + user.name;
+  document.getElementById('logout').addEventListener('click', async (e) => {
+    e.preventDefault();
+    await EZ.api('/api/logout', { method: 'POST' });
+    location.href = '/';
+  });
+
+  async function load() {
+    const d = await EZ.api('/api/bookings');
+    const box = document.getElementById('content');
+    if (!d.bookings.length) {
+      box.innerHTML = '<div class="card"><p style="margin:0">مفيش حجوزات لسه. <a href="/book" style="color:var(--navy);font-weight:700">احجز أول حصة</a>.</p></div>';
+      return;
+    }
+    const rows = d.bookings
+      .map(
+        (b) =>
+          '<tr>' +
+          '<td>' + EZ.dayLabel(b.day) + '</td>' +
+          '<td>' + EZ.timeLabel(b.slot) + '</td>' +
+          '<td>' + (b.package_name || b.package_code) + '</td>' +
+          '<td><span class="badge ' + b.status + '">' + b.status_label + '</span></td>' +
+          '<td>' +
+          (b.status === 'pending' || b.status === 'confirmed'
+            ? '<button class="btn btn-danger btn-sm" data-cancel="' + b.id + '">إلغاء</button>'
+            : '—') +
+          '</td>' +
+          '</tr>'
+      )
+      .join('');
+    box.innerHTML =
+      '<div class="table-wrap"><table><thead><tr><th>اليوم</th><th>الميعاد</th><th>الباقة</th><th>الحالة</th><th></th></tr></thead><tbody>' +
+      rows +
+      '</tbody></table></div>';
+    box.querySelectorAll('[data-cancel]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('متأكد عايز تلغي الحجز؟')) return;
+        try {
+          await EZ.api('/api/bookings/' + btn.dataset.cancel + '/cancel', { method: 'POST' });
+          await load();
+        } catch (e) {
+          EZ.showAlert('alert', e.message);
+        }
+      });
+    });
+  }
+  await load();
+})();
+</script>
+</body>
+</html>

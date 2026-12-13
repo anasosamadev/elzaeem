@@ -1,0 +1,31 @@
+# Render Blueprint — «الزعيم»
+# من Render: New → Blueprint → اختار الريبو. أو اعمل Web Service يدوي بنفس الإعدادات.
+services:
+  - type: web
+    name: elzaeem
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: DATABASE_URL        # من Neon (Connection string)
+        sync: false
+      - key: ADMIN_EMAIL
+        value: oshimaa473@gmail.com
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: NOTIFY_EMAIL
+        value: oshimaa473@gmail.com
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        value: الزعيم <onboarding@resend.dev>
+      - key: BASE_URL
+        sync: false
+      - key: BRAND_NAME
+        value: الزعيم
+      - key: BRAND_TAGLINE
+        value: مدرسة تعليم سواقة
+      - key: MAX_PER_SLOT
+        value: "2"

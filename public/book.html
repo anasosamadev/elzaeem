@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>احجز حصة — الزعيم</title>
+<link rel="icon" href="/img/logo.svg" />
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="/">
+      <img src="/img/logo.svg" alt="الزعيم" onerror="this.style.display='none'" />
+      <span><span class="wordmark">الزعيم</span><small>مدرسة تعليم سواقة</small></span>
+    </a>
+    <nav class="main">
+      <a href="/#packages">الباقات</a>
+      <a href="/dashboard">حسابي</a>
+      <a href="/" class="cta">الرئيسية</a>
+    </nav>
+  </div>
+</header>
+
+<main class="page">
+  <div class="wrap" style="max-width:760px">
+    <div class="page-head">
+      <h1>احجز حصة</h1>
+      <span class="muted small">اختار الباقة واليوم والميعاد</span>
+    </div>
+
+    <div id="login-note" class="card" hidden style="margin-bottom:16px">
+      <p style="margin:0 0 12px">لازم تسجل دخول الأول عشان نحفظ الحجز في حسابك.</p>
+      <a class="btn btn-primary" href="/login?next=/book">تسجيل الدخول</a>
+      <a class="btn btn-ghost" href="/register?next=/book" style="margin-inline-start:8px">حساب جديد</a>
+    </div>
+
+    <form id="book-form" class="form-card" hidden>
+      <div id="alert" class="alert"></div>
+
+      <div class="field">
+        <label for="package">الباقة</label>
+        <select id="package" required></select>
+      </div>
+
+      <div class="field">
+        <label for="day">اليوم</label>
+        <input type="date" id="day" required />
+        <div class="hint" id="day-hint"></div>
+      </div>
+
+      <div class="field">
+        <label>الميعاد</label>
+        <div class="slots" id="slots"></div>
+        <div class="hint">الميعاد اللي بيبان مشطوب يبقى اتملى — اختار غيره.</div>
+      </div>
+
+      <div class="row2">
+        <div class="field">
+          <label for="name">الاسم</label>
+          <input type="text" id="name" required />
+        </div>
+        <div class="field">
+          <label for="phone">رقم الموبايل</label>
+          <input type="tel" id="phone" inputmode="tel" placeholder="01xxxxxxxxx" required />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="notes">ملاحظات (اختياري)</label>
+        <textarea id="notes" placeholder="مثال: أول مرة أسوق، أو محتاج أتدرب على الركن"></textarea>
+      </div>
+
+      <button class="btn btn-primary" type="submit" id="submit-btn" style="width:100%">تأكيد الحجز</button>
+      <p class="small muted" style="margin:12px 0 0;text-align:center">أول ما تحجز، الإدارة بتوصلها رسالة على الإيميل فورًا.</p>
+    </form>
+
+    <div id="done" class="form-card" hidden>
+      <h3 style="margin:0 0 8px">تم الحجز ✓</h3>
+      <p class="muted" id="done-text"></p>
+      <a class="btn btn-dark" href="/dashboard">شوف حجوزاتي</a>
+    </div>
+  </div>
+</main>
+
+<footer class="site">
+  <div class="wrap"><div><strong style="color:#fff">الزعيم</strong> — مدرسة تعليم سواقة</div></div>
+</footer>
+
+<script src="/js/app.js"></script>
+<script>
+(async function () {
+  const form = document.getElementById('book-form');
+  const user = await EZ.me();
+  if (!user) {
+    document.getElementById('login-note').hidden = false;
+    return;
+  }
+  form.hidden = false;
+  const b = await EZ.brand();
+  const pkgSel = document.getElementById('package');
+  pkgSel.innerHTML = b.packages
+    .map((p) => '<option value="' + p.code + '">' + p.name + ' — ' + p.lessons + ' حصة' + (p.price ? ' — ' + EZ.money(p.price) : '') + '</option>')
+    .join('');
+  const wanted = EZ.qs('package');
+  if (wanted) pkgSel.value = wanted;
+
+  document.getElementById('name').value = user.name || '';
+  document.getElementById('phone').value = user.phone || '';
+
+  const dayInput = document.getElementById('day');
+  const today = EZ.todayIso();
+  dayInput.min = today;
+  dayInput.value = today;
+  document.getElementById('day-hint').textContent = 'النهاردة ' + EZ.dayLabel(today);
+
+  let selectedSlot = null;
+
+  async function loadSlots() {
+    const day = dayInput.value;
+    const box = document.getElementById('slots');
+    box.innerHTML = '<span class="muted small">بيتم التحميل…</span>';
+    selectedSlot = null;
+    try {
+      const d = await EZ.api('/api/availability?day=' + encodeURIComponent(day));
+      box.innerHTML = '';
+      for (const s of d.slots) {
+        const node = EZ.el(
+          '<div class="slot' + (s.left ? '' : ' off') + '" data-time="' + s.time + '">' +
+            EZ.timeLabel(s.time) +
+            '<small>' + (s.left ? s.left + ' متاح' : 'متملي') + '</small>' +
+          '</div>'
+        );
+        if (s.left) {
+          node.addEventListener('click', () => {
+            box.querySelectorAll('.slot').forEach((n) => n.classList.remove('sel'));
+            node.classList.add('sel');
+            selectedSlot = s.time;
+          });
+        }
+        box.appendChild(node);
+      }
+    } catch (e) {
+      box.innerHTML = '<span class="muted small">' + e.message + '</span>';
+    }
+  }
+
+  dayInput.addEventListener('change', loadSlots);
+  await loadSlots();
+
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    EZ.hideAlert('alert');
+    if (!selectedSlot) return EZ.showAlert('alert', 'اختار ميعاد الأول');
+    const btn = document.getElementById('submit-btn');
+    btn.disabled = true;
+    try {
+      const d = await EZ.api('/api/bookings', {
+        method: 'POST',
+        body: {
+          package_code: pkgSel.value,
+          day: dayInput.value,
+          slot: selectedSlot,
+          name: document.getElementById('name').value,
+          phone: document.getElementById('phone').value,
+          notes: document.getElementById('notes').value,
+        },
+      });
+      form.hidden = true;
+      document.getElementById('done').hidden = false;
+      document.getElementById('done-text').textContent =
+        d.booking.package_name + ' — ' + EZ.dayLabel(d.booking.day) + ' الساعة ' + EZ.timeLabel(d.booking.slot) + '. الحجز قيد التأكيد، وهنكلمك على ' + d.booking.phone + '.';
+    } catch (e) {
+      EZ.showAlert('alert', e.message);
+      btn.disabled = false;
+      await loadSlots();
+    }
+  });
+})();
+</script>
+</body>
+</html>
